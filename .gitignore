@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+backend/catfish.db
+backend/uploads/
+.env
+node_modules/
+.next/
+frontend/next-env.d.ts
+frontend/tsconfig.tsbuildinfo
