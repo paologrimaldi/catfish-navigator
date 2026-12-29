@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Literal
 
@@ -23,13 +24,38 @@ PURPOSE_LABELS = {
 }
 
 
+class Credentials(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def normal_email(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+", v):
+            raise ValueError("Enter an email address.")
+        return v
+
+
+class SignUp(Credentials):
+    @field_validator("password")
+    @classmethod
+    def long_enough(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Use at least 8 characters for the password.")
+        return v
+
+
+class UserOut(BaseModel):
+    email: str
+
+
 class CaseCreate(BaseModel):
     subject_label: str = Field(min_length=1, max_length=200,
                                description="How you refer to this person, e.g. 'Alex from Hinge'")
     subject: Subject
     purpose: Purpose
     purpose_note: str = Field(default="", max_length=2000, description="Optional extra context")
-    attested_by: str = Field(default="owner", min_length=1, max_length=200)
     attest: bool
 
     @field_validator("attest")

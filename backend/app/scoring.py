@@ -133,6 +133,13 @@ def _parse_date(s: str) -> date | None:
         return None
 
 
+THIN_FOOTPRINT = "Thin online footprint"
+
+
+def claim_flag_title(label: str) -> str:
+    return f"{label} doesn't match"
+
+
 def build_verdict(subject: Subject, sources: list[ScoredSource], dps: list[ScoredDatapoint],
                   photos: list[PhotoReport] | None = None, today: date | None = None) -> dict:
     today = today or date.today()
@@ -151,7 +158,7 @@ def build_verdict(subject: Subject, sources: list[ScoredSource], dps: list[Score
             top = max(bad, key=lambda d: d.confidence)
             contradicted.append({"field": f, "label": label, "claimed": claimed, "found": top.value,
                                  "confidence": top.confidence})
-            flags.append({"severity": "high", "title": f"{label} doesn't match",
+            flags.append({"severity": "high", "title": claim_flag_title(label),
                           "detail": f"They told you {claimed!r}; public sources say {top.value!r} "
                                     f"({round(top.confidence * 100)}% confidence)."})
         else:
@@ -168,8 +175,8 @@ def build_verdict(subject: Subject, sources: list[ScoredSource], dps: list[Score
 
     if len(matched) < 2:
         # Being private isn't suspicious, so this informs the reader without lowering the score.
-        flags.append({"severity": "low", "title": "Thin online footprint",
-                      "detail": f"Only {len(matched)} public source(s) clearly match this person. "
+        flags.append({"severity": "low", "title": THIN_FOOTPRINT,
+                      "detail": f"{'Only one public source' if matched else 'No public source'} clearly matches this person. "
                                 "Many real people are private, so this alone says little either way."})
 
     for s in sources:

@@ -20,6 +20,7 @@ from .photos.checks import PhotoResult, check_photo, merge_docs
 from .scoring import ScoredSource, build_datapoints, build_verdict
 from .sensitive import scrub_text
 from .subject import Subject
+from .summary import write_summary
 
 log = logging.getLogger(__name__)
 
@@ -149,13 +150,21 @@ async def run_case(case_id: str, actor: str, collectors: list[Collector] | None 
                     db.add(Evidence(datapoint_id=row.id, source_id=ev.source.id,
                                     snippet=scrub_text(ev.snippet) if ev.snippet else None, weight=round(ev.weight, 3)))
 
+            db.commit()
+
+        verdict = build_verdict(subject, scored, dps, [p.report for p in photos])
+        verdict["not_checked_yet"].extend(photo_problems)
+        if llm.failures:
+            verdict["not_checked_yet"].append(
+                f"The {llm.name} service didn't answer for {llm.failures} page(s), so only simple name matching "
+                "was used there.")
+        _progress(case_id, "Writing the summary")
+        titles = {m.url: m.title for p in photos for m in p.report.matches} | {d.url: d.title for d, *_ in assessed}
+        verdict["summary"] = await write_summary(verdict, dps, llm, titles)
+
+        with SessionLocal() as db:
             case = db.get(Case, case_id)
-            case.verdict = build_verdict(subject, scored, dps, [p.report for p in photos])
-            case.verdict["not_checked_yet"].extend(photo_problems)
-            if llm.failures:
-                case.verdict["not_checked_yet"].append(
-                    f"The {llm.name} service didn't answer for {llm.failures} page(s), so only simple name matching "
-                    "was used there.")
+            case.verdict = verdict
             case.status = "done"
             case.progress = [*case.progress, "Done"]
             db.commit()

@@ -8,7 +8,6 @@ def _payload(**over):
                     "claims": {"city": "Austin, TX", "job_title": "physiotherapist"}},
         "purpose": "dating",
         "purpose_note": "We matched last week and they want to move to WhatsApp.",
-        "attested_by": "tester",
         "attest": True,
     }
     body.update(over)
@@ -64,7 +63,7 @@ def test_full_mock_run(client):
 
 def test_one_quick_purpose_field_is_enough(client):
     body = _payload()
-    del body["purpose_note"], body["attested_by"]
+    del body["purpose_note"]
     assert client.post("/api/cases", json=body).status_code == 201
 
 

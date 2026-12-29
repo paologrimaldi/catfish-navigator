@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     request_timeout_seconds: float = 15.0
 
     retention_days: int = 30
+    session_days: int = 30
+    allow_signups: bool = True  # turn off once everyone who needs an account has one
+    cookie_secure: bool = False  # turn on when served over https
     cors_origins: str = "http://localhost:3000"
 
 

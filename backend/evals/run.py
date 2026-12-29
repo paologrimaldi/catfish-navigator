@@ -111,6 +111,7 @@ class Outcome:
     missed: list[str] = field(default_factory=list)
     false_matches: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
+    summary: dict = field(default_factory=dict)
 
 
 async def run_one(spec: dict, llm: LLMProvider, workdir: str) -> Outcome:
@@ -152,6 +153,7 @@ async def run_one(spec: dict, llm: LLMProvider, workdir: str) -> Outcome:
         missed=[f for f, x in spec["truth"].items() if not has(f, x)],
         false_matches=[f"{f}={x}" for f, x in spec["wrong"].items() if has(f, x)],
         flags=[f["title"] for f in v["red_flags"] if f["severity"] != "low"],
+        summary=v["summary"],
     )
 
 
@@ -179,6 +181,7 @@ def summarize(outcomes: list[Outcome]) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--llm", action="store_true", help="use the LLM configured in .env")
+    ap.add_argument("--summaries", action="store_true", help="also print each written summary")
     args = ap.parse_args()
     llm = get_provider() if args.llm else HeuristicProvider()
     if args.llm and isinstance(llm, HeuristicProvider):
@@ -196,6 +199,11 @@ def main() -> int:
                      ("flags", o.flags)):
             if v:
                 print(f"       {k}: {', '.join(v)}")
+        if args.summaries:
+            print(f"       summary by {o.summary['written_by']}:")
+            for p in o.summary["paragraphs"]:
+                print(f"         {p['text']} {''.join(f'[{n}]' for n in p['refs'])}")
+            print(f"         {o.summary['caveat']}")
     print()
     for k, (n, total) in summarize(outcomes).items():
         print(f"{k.replace('_', ' '):24} {n}/{total}")
