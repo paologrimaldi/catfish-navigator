@@ -8,6 +8,7 @@
 """
 
 import asyncio
+import logging
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -18,6 +19,12 @@ import httpx
 from . import audit
 from .config import get_settings
 
+# httpx logs full request URLs at INFO, and SerpApi takes its key in the URL.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+# Photo-check services: the only places a supplied photo is ever sent.
+UPLOAD_API_HOSTS = {"api.tineye.com", "serpapi.com", "api.sightengine.com"}
+
 # Hosts we call through their documented public APIs.
 OFFICIAL_API_HOSTS = {
     "api.github.com",
@@ -27,6 +34,7 @@ OFFICIAL_API_HOSTS = {
     "keybase.io",
     "dev.to",
     "api.search.brave.com",
+    *UPLOAD_API_HOSTS,
 }
 
 
@@ -38,6 +46,7 @@ class FetchResult:
     content_type: str
     allowed: bool = True
     reason: str | None = None
+    content: bytes = b""
 
     @property
     def ok(self) -> bool:
@@ -138,7 +147,26 @@ class PoliteFetcher:
             case_id=self.case_id,
             detail={"url": shown, "purpose": purpose, "status": r.status_code},
         )
-        return FetchResult(str(r.url), r.status_code, r.text, r.headers.get("content-type", ""))
+        return FetchResult(str(r.url), r.status_code, r.text, r.headers.get("content-type", ""),
+                           content=r.content)
+
+    async def post_api(self, url: str, *, purpose: str, data: dict[str, str], files: dict,
+                       headers: dict[str, str] | None = None) -> FetchResult:
+        """Send a file to one of the photo-check APIs. Works for no other host."""
+        host = urlsplit(url).hostname or ""
+        if host not in UPLOAD_API_HOSTS:
+            return self._refuse(url, purpose, "uploads are only allowed to photo-check APIs")
+        await self._throttle(host)
+        detail = {"url": url, "purpose": purpose, "method": "POST"}
+        try:
+            r = await self._client.post(url, data=data, files=files, headers=headers,
+                                        timeout=max(60.0, self._client.timeout.read or 0))
+        except httpx.HTTPError as e:
+            audit.record("fetch", actor=self.actor, case_id=self.case_id,
+                         detail={**detail, "error": type(e).__name__})
+            return FetchResult(url, 0, "", "", reason=type(e).__name__)
+        audit.record("fetch", actor=self.actor, case_id=self.case_id, detail={**detail, "status": r.status_code})
+        return FetchResult(url, r.status_code, r.text, r.headers.get("content-type", ""), content=r.content)
 
     def _refuse(self, url: str, purpose: str, reason: str) -> FetchResult:
         audit.record(

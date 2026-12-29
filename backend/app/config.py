@@ -19,9 +19,16 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     anthropic_model: str = "claude-opus-5-5"
     openai_api_key: str | None = None
-    openai_model: str = "gpt-5"
+    openai_model: str = "gpt-6.1-terra"
 
     brave_search_api_key: str | None = None
+    # Photo checks. Either reverse search key works; with both, results are combined.
+    tineye_api_key: str | None = None
+    serpapi_api_key: str | None = None
+    sightengine_api_user: str | None = None
+    sightengine_api_secret: str | None = None
+    max_photo_pages: int = 10  # pages read per photo
+
     github_token: str | None = None  # optional: raises GitHub API rate limits
     max_search_results: int = 8
     max_pages_to_read: int = 10

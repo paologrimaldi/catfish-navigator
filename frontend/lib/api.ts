@@ -73,6 +73,28 @@ export type Verdict = {
   not_checked_yet: string[];
 };
 
+export type PhotoMatch = {
+  url: string;
+  host: string;
+  title: string | null;
+  confirmed: boolean;
+  first_seen: string | null;
+  stock: boolean;
+  name: string | null;
+  relation: "same" | "partial" | "other" | "unclear";
+};
+type CheckState = { status: "done" | "skipped" | "failed"; detail: string | null };
+export type PhotoReport = {
+  metadata: {
+    format: string; width: number; height: number; camera: string | null; software: string | null;
+    taken_at: string | null; has_location: boolean; generator: string | null;
+  };
+  ai: CheckState & { score: number | null };
+  reverse: CheckState & { providers: string[]; total_found: number };
+  matches: PhotoMatch[];
+};
+export type Photo = { id: string; filename: string; report: PhotoReport | null };
+
 export type CaseDetail = CaseSummary & {
   subject: Subject;
   purpose: string;
@@ -81,13 +103,12 @@ export type CaseDetail = CaseSummary & {
   attested_at: string;
   progress: string[];
   error: string | null;
-  photos: string[];
+  photos: Photo[];
   verdict: Verdict | null;
   datapoints: Datapoint[];
   sources: Source[];
 };
 
-export type AuditEvent = { ts: string; actor: string; action: string; allowed: boolean; detail: Record<string, unknown> };
 export type AttestationInfo = { text: string; purposes: Record<string, string>; retention_days: number };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -119,13 +140,13 @@ export const api = {
   attestation: () => call<AttestationInfo>("/attestation"),
   listCases: () => call<CaseSummary[]>("/cases"),
   getCase: (id: string) => call<CaseDetail>(`/cases/${id}`),
-  audit: (id: string) => call<AuditEvent[]>(`/cases/${id}/audit`),
+  photoPreview: (id: string, photoId: string) => `/api/cases/${id}/photos/${photoId}/preview`,
   createCase: (body: unknown) => call<CaseSummary>("/cases", json(body)),
   run: (id: string) => call<CaseSummary>(`/cases/${id}/run`, { method: "POST" }),
   deleteCase: (id: string) => call<void>(`/cases/${id}`, { method: "DELETE" }),
   uploadPhoto: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    return call<{ sha256: string }>(`/cases/${id}/photos`, { method: "POST", body: fd });
+    return call<{ id: string }>(`/cases/${id}/photos`, { method: "POST", body: fd });
   },
 };

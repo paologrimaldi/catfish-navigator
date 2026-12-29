@@ -12,7 +12,10 @@ from datetime import date, datetime
 from urllib.parse import urlsplit
 
 from .collectors.base import RawClaim
-from .llm.heuristic import norm, values_match
+from .llm.heuristic import norm, tokens, values_match
+from .photos.names import compare_names
+from .photos.flags import not_checked, photo_flags
+from .photos.report import PhotoReport
 from .sensitive import ALLOWED_FIELDS, SINGLE_VALUED, clean_value
 from .subject import Subject
 
@@ -28,6 +31,7 @@ class ScoredSource:
     reliability: float
     match: float
     claims: list[RawClaim]
+    supplied: bool = False  # the user gave us this exact profile as theirs
 
 
 @dataclass
@@ -130,7 +134,7 @@ def _parse_date(s: str) -> date | None:
 
 
 def build_verdict(subject: Subject, sources: list[ScoredSource], dps: list[ScoredDatapoint],
-                  today: date | None = None) -> dict:
+                  photos: list[PhotoReport] | None = None, today: date | None = None) -> dict:
     today = today or date.today()
     flags: list[dict] = []
     matched = [s for s in sources if s.match >= 0.5]
@@ -163,21 +167,29 @@ def build_verdict(subject: Subject, sources: list[ScoredSource], dps: list[Score
                       "sources": sorted(set(young))})
 
     if len(matched) < 2:
-        flags.append({"severity": "medium", "title": "Thin online footprint",
+        # Being private isn't suspicious, so this informs the reader without lowering the score.
+        flags.append({"severity": "low", "title": "Thin online footprint",
                       "detail": f"Only {len(matched)} public source(s) clearly match this person. "
-                                "Real people usually leave more traces, though some are just private."})
+                                "Many real people are private, so this alone says little either way."})
 
     for s in sources:
-        if s.match < MIN_MATCH and s.kind in ("official_api", "user_supplied_profile"):
-            names = [c.value for c in s.claims if c.field == "name"]
-            if names:
-                flags.append({"severity": "medium", "title": "Handle belongs to someone with a different name",
+        # Only for profiles they claimed. A stranger using the same username elsewhere means nothing, and a
+        # one-word display name is usually a nickname.
+        if s.supplied:
+            names = [c.value for c in s.claims if c.field == "name" and len(tokens(c.value)) >= 2]
+            if names and all(compare_names(n, subject.names) == "other" for n in names):
+                flags.append({"severity": "medium", "title": "Their profile shows a different name",
                               "detail": f"{s.url} is registered to {names[0]!r}.", "sources": [s.url]})
+
+    photo, cap = photo_flags(photos or [])
+    flags = photo + flags
 
     score = 50 + 15 * len(corroborated) - 20 * len(contradicted) + (10 if len(matched) >= 3 else 0)
     score -= sum(10 if f["severity"] == "medium" else 0 for f in flags)
-    score = max(0, min(100, score))
+    score = max(0, min(cap, score))
+    warned = any(f["severity"] != "low" for f in flags)
     label = ("Consistent with their story" if score >= 70
+             else "Not enough public information to tell" if not warned
              else "Mixed: check further before trusting" if score >= 40
              else "Significant red flags")
     return {
@@ -189,5 +201,5 @@ def build_verdict(subject: Subject, sources: list[ScoredSource], dps: list[Score
         "contradicted": contradicted,
         "unverified": unverified,
         "red_flags": flags,
-        "not_checked_yet": ["Photo reuse and AI-generated photo checks arrive in Milestone 2."],
+        "not_checked_yet": not_checked(photos or []),
     }

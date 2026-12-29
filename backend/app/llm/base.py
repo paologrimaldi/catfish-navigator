@@ -58,6 +58,7 @@ def render_subject(subject: Subject) -> str:
 
 class LLMProvider:
     name = "base"
+    failures = 0  # pages the service couldn't analyse
 
     async def analyze_page(self, subject: Subject, doc: CollectedDoc) -> Analysis | None:
         raise NotImplementedError

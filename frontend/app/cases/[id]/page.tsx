@@ -2,16 +2,15 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api, type AuditEvent, type CaseDetail, type Datapoint } from "@/lib/api";
+import { api, type CaseDetail, type Datapoint, type Photo, type PhotoMatch } from "@/lib/api";
 import { confTone, hostOf, kindLabel, pct, prettyValue, scoreTone } from "@/lib/format";
 
-type Tab = "profile" | "sources" | "audit";
+type Tab = "profile" | "photos" | "sources";
 
 export default function CasePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [c, setCase] = useState<CaseDetail | null>(null);
-  const [audit, setAudit] = useState<AuditEvent[] | null>(null);
   const [tab, setTab] = useState<Tab>("profile");
   const [error, setError] = useState<string | null>(null);
 
@@ -27,17 +26,13 @@ export default function CasePage() {
     return () => clearInterval(t);
   }, [c?.status, load]);
 
-  useEffect(() => {
-    if (tab === "audit") api.audit(id).then(setAudit).catch((e) => setError(e.message));
-  }, [tab, id]);
-
   async function rerun() {
     await api.run(id);
     load();
   }
 
   async function remove() {
-    if (!confirm("Delete this check and everything found? The audit log entry stays.")) return;
+    if (!confirm("Delete this check and everything found?")) return;
     await api.deleteCase(id);
     router.push("/");
   }
@@ -54,7 +49,7 @@ export default function CasePage() {
         <div>
           <h1>{c.subject_label}</h1>
           <p className="muted small">
-            Checked by {c.attested_by} · {new Date(c.created_at).toLocaleString()} · auto-deletes{" "}
+            {new Date(c.created_at).toLocaleString()} · auto-deletes{" "}
             {new Date(c.expires_at).toLocaleDateString()}
           </p>
         </div>
@@ -101,14 +96,21 @@ export default function CasePage() {
         </section>
       )}
 
-      {v && v.red_flags.length > 0 && (
+      {v && v.red_flags.length + v.not_checked_yet.length > 0 && (
         <section className="card">
-          <h3>Red flags</h3>
+          <h3>{v.red_flags.length ? "What stood out" : "What wasn't checked"}</h3>
           <ul className="flags">
             {v.red_flags.map((f, i) => (
               <li key={i} className={`flag flag-${f.severity}`}>
                 <strong>{f.title}</strong>
                 <span>{f.detail}</span>
+                {f.sources && f.sources.length > 0 && (
+                  <span className="small">
+                    {f.sources.slice(0, 5).map((u, j) => (
+                      <span key={u}>{j > 0 && ", "}<a href={u} target="_blank" rel="noreferrer noopener">{hostOf(u)}</a></span>
+                    ))}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -117,9 +119,9 @@ export default function CasePage() {
       )}
 
       <div className="tabs" role="tablist">
-        {(["profile", "sources", "audit"] as Tab[]).map((t) => (
+        {(["profile", "photos", "sources"] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "tab active" : "tab"} onClick={() => setTab(t)}>
-            {t === "profile" ? `Profile (${c.datapoints.length})` : t === "sources" ? `Sources (${c.sources.length})` : "Audit log"}
+            {t === "profile" ? `Profile (${c.datapoints.length})` : t === "photos" ? `Photos (${c.photos.length})` : `Sources (${c.sources.length})`}
           </button>
         ))}
       </div>
@@ -152,22 +154,78 @@ export default function CasePage() {
         </ul>
       )}
 
-      {tab === "audit" && (
-        <table className="audit">
-          <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead>
-          <tbody>
-            {audit?.map((e, i) => (
-              <tr key={i} className={e.allowed ? "" : "refused"}>
-                <td>{new Date(e.ts).toLocaleTimeString()}</td>
-                <td>{e.actor}</td>
-                <td>{e.action}</td>
-                <td><code>{summarize(e.detail)}</code></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {tab === "photos" && (
+        <section>
+          {c.photos.length === 0 && <p className="muted">No photos were added to this check.</p>}
+          {c.photos.map((p) => <PhotoCard key={p.id} caseId={c.id} p={p} />)}
+        </section>
       )}
     </>
+  );
+}
+
+const relationTag: Record<PhotoMatch["relation"], { text: string; tone: string } | null> = {
+  same: { text: "same name", tone: "tag-good" },
+  partial: { text: "similar name", tone: "tag-warn" },
+  other: { text: "different name", tone: "tag-bad" },
+  unclear: null,
+};
+
+function PhotoCard({ caseId, p }: { caseId: string; p: Photo }) {
+  const r = p.report;
+  const m = r?.metadata;
+  return (
+    <article className="card photo">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={api.photoPreview(caseId, p.id)} alt={`Supplied photo ${p.filename}`} />
+      <div className="photo-body">
+        <strong>{p.filename}</strong>
+        {!r || !m ? (
+          <p className="muted small">Not checked yet.</p>
+        ) : (
+          <>
+            <dl>
+              <dt>Appears online</dt>
+              <dd>
+                {r.reverse.status !== "done" ? r.reverse.detail
+                  : r.reverse.total_found === 0 ? `No copies found by ${r.reverse.providers.join(" or ")}`
+                  : `${r.reverse.total_found} page${r.reverse.total_found === 1 ? "" : "s"} found` +
+                    (r.reverse.total_found > r.matches.length ? `, ${r.matches.length} read` : "")}
+              </dd>
+              <dt>AI-generated</dt>
+              <dd>
+                {m.generator ? `Yes, marked by ${m.generator}`
+                  : r.ai.score === null ? r.ai.detail
+                  : r.ai.score >= 0.85 ? `Probably (${pct(r.ai.score)})`
+                  : r.ai.score >= 0.5 ? `Unsure (${pct(r.ai.score)})`
+                  : `Unlikely (${pct(r.ai.score)})`}
+              </dd>
+              <dt>File details</dt>
+              <dd>
+                {[`${m.width}×${m.height} ${m.format}`, m.camera, m.taken_at && `taken ${m.taken_at}`,
+                  m.software && `saved with ${m.software}`, m.has_location && "contains a location (not read)"]
+                  .filter(Boolean).join(" · ")}
+              </dd>
+            </dl>
+            {r.matches.length > 0 && (
+              <ul className="matches">
+                {r.matches.map((x) => (
+                  <li key={x.url}>
+                    <a href={x.url} target="_blank" rel="noreferrer noopener">{x.title || x.host}</a>{" "}
+                    <span className="muted small">{x.host}{x.first_seen && ` · seen ${x.first_seen}`}</span>{" "}
+                    {x.stock && <span className="tag tag-bad">stock photo</span>}
+                    {!x.confirmed && <span className="tag tag-warn">may be a different photo</span>}
+                    {relationTag[x.relation] && (
+                      <span className={`tag ${relationTag[x.relation]!.tone}`}>{relationTag[x.relation]!.text}: {x.name}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -210,9 +268,4 @@ function groupBy<T>(xs: T[], key: (x: T) => string): Record<string, T[]> {
     (acc[key(x)] ??= []).push(x);
     return acc;
   }, {});
-}
-
-function summarize(d: Record<string, unknown>): string {
-  if (typeof d.url === "string") return `${d.url}${d.status ? ` → ${d.status}` : ""}${d.reason ? ` (${d.reason})` : ""}`;
-  return JSON.stringify(d).slice(0, 160);
 }

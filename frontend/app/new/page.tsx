@@ -20,9 +20,6 @@ export default function NewCase() {
   const [claims, setClaims] = useState({ city: "", employer: "", job_title: "", school: "", age: "", other: "" });
   const [photos, setPhotos] = useState<File[]>([]);
   const [purpose, setPurpose] = useState("dating");
-  const [note, setNote] = useState("");
-  const [by, setBy] = useState("");
-  const [attest, setAttest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,9 +52,7 @@ export default function NewCase() {
           },
         },
         purpose,
-        purpose_note: note,
-        attested_by: by,
-        attest,
+        attest: true, // running the check confirms the statement shown next to the button
       });
       for (const p of photos) await api.uploadPhoto(c.id, p);
       await api.run(c.id);
@@ -111,7 +106,8 @@ export default function NewCase() {
         <label>
           Photos they sent you
           <input type="file" accept="image/*" multiple onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} />
-          <span className="hint">Stored with this check. Reverse image search on these arrives in the next update.</span>
+          <span className="hint">We look for other pages using the same photo and signs it was AI-generated. Copies go to the image
+            search services set up for this app, with location and other metadata removed.</span>
         </label>
       </fieldset>
 
@@ -128,34 +124,22 @@ export default function NewCase() {
         </div>
       </fieldset>
 
-      <fieldset className="attest">
-        <legend>Why are you checking?</legend>
-        <label>
-          How you know them
-          <select value={purpose} onChange={(e) => setPurpose(e.target.value)}>
-            {info && Object.entries(info.purposes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <label>
-          A sentence on the situation
-          <textarea required minLength={10} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
-            placeholder="We matched last week and they asked to move to WhatsApp." />
-        </label>
-        <label>
-          Your name
-          <input required value={by} onChange={(e) => setBy(e.target.value)} />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} required />
-          <span>{info?.text ?? "…"}</span>
-        </label>
-        {info && <p className="hint">This check and its results are deleted automatically after {info.retention_days} days.</p>}
-      </fieldset>
+      <label>
+        Why are you checking?
+        <select value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+          {info && Object.entries(info.purposes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </label>
 
       {error && <p className="error">{error}</p>}
-      <button className="btn btn-primary" disabled={busy || !attest}>
+      <button className="btn btn-primary" disabled={busy || !info}>
         {busy ? "Starting…" : "Run check"}
       </button>
+      {info && (
+        <p className="hint">
+          By running this check you confirm: {info.text} Results are deleted after {info.retention_days} days.
+        </p>
+      )}
     </form>
   );
 }

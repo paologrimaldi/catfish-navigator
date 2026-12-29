@@ -49,9 +49,17 @@ def structured_match(subject: Subject, doc: CollectedDoc) -> tuple[float, str]:
             reasons.append("different name")
     c = subject.claims
     for field, claimed in (("location_city", c.city), ("employer", c.employer)):
-        if claimed and any(x.field == field and values_match(field, x.value, claimed) for x in doc.claims):
+        stated = [x.value for x in doc.claims if x.field == field]
+        if not claimed or not stated:
+            continue
+        label = field.replace("_", " ")
+        if any(values_match(field, v, claimed) for v in stated):
             score += 0.15
-            reasons.append(f"{field.replace('_', ' ')} matches what they told you")
+            reasons.append(f"{label} matches what they told you")
+        else:
+            # Nobody said this profile is theirs, so a mismatch points to a namesake before it points to a lie.
+            score -= 0.15
+            reasons.append(f"{label} is different, so this may be a namesake")
     return max(0.05, min(0.95, score)), ", ".join(reasons).capitalize() + "."
 
 

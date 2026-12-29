@@ -53,6 +53,18 @@ class Photo(Base):
     path: Mapped[str] = mapped_column(String(500))
     sha256: Mapped[str] = mapped_column(String(64))
     case: Mapped[Case] = relationship(back_populates="photos")
+    check: Mapped["PhotoCheck | None"] = relationship(back_populates="photo", cascade="all, delete-orphan")
+
+
+class PhotoCheck(Base):
+    """Result of the latest photo checks. A separate table, so existing databases pick it up without a migration."""
+
+    __tablename__ = "photo_checks"
+
+    photo_id: Mapped[str] = mapped_column(ForeignKey("photos.id", ondelete="CASCADE"), primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    report: Mapped[dict] = mapped_column(JSON)  # photos.report.PhotoReport
+    photo: Mapped[Photo] = relationship(back_populates="check")
 
 
 class Source(Base):

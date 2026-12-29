@@ -1,0 +1,160 @@
+{
+  "_about": "Fictional people with few public traces, and what the right answer is for each. No entry describes a real person; every address uses the reserved .example domain. 'pages' are what collectors would bring back; 'photo_pages' are where the supplied photo appears. 'truth' lists facts the profile should contain, 'wrong' lists values belonging to someone else that must stay out.",
+  "cases": [
+    {
+      "id": "quiet-honest",
+      "about": "Real, private person with one old account that agrees with their story.",
+      "honest": true,
+      "subject": {"names": ["Oriel Tamsin"], "handles": [{"platform": "forum", "handle": "otamsin"}], "claims": {"city": "Halden Bay", "job_title": "carpenter"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://forum.example/otamsin", "supplied": true, "claims": {"name": "Oriel Tamsin", "location_city": "Halden Bay", "account_created": "2017-04-02"}}
+      ],
+      "truth": {"name": "Oriel Tamsin", "location_city": "Halden Bay"},
+      "wrong": {},
+      "verdict": ["Not enough public information to tell", "Consistent with their story"]
+    },
+    {
+      "id": "nothing-found",
+      "about": "Real person with no public trace at all. Must not be treated as suspicious.",
+      "honest": true,
+      "subject": {"names": ["Wenna Aldercote"], "claims": {"city": "Port Lys", "age": 58}},
+      "pages": [],
+      "photo_pages": [],
+      "truth": {},
+      "wrong": {},
+      "verdict": ["Not enough public information to tell"]
+    },
+    {
+      "id": "namesake-pages",
+      "about": "Quiet person sharing a name with a better-known surgeon and an athlete.",
+      "honest": true,
+      "subject": {"names": ["Tobin Marrow"], "handles": [{"platform": "crafts", "handle": "tobinmakes"}], "claims": {"city": "Eastmere", "job_title": "bookbinder"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://crafts.example/tobinmakes", "supplied": true, "claims": {"name": "Tobin Marrow", "location_city": "Eastmere", "bio": "Bookbinder and paper marbler."}},
+        {"kind": "web_page", "url": "https://clinic.example/staff", "title": "Dr Tobin Marrow, Cardiothoracic Surgeon", "text": "Dr Tobin Marrow is a cardiothoracic surgeon at Northgate Clinic in Vellmouth. He trained at Vellmouth Medical School and has led the surgical team since 1998."},
+        {"kind": "web_page", "url": "https://sport.example/results", "title": "Junior regatta results", "text": "Junior sculls, under 16: 1st Tobin Marrow (Karsholm Rowing Club), 2nd P. Hart."}
+      ],
+      "truth": {"name": "Tobin Marrow", "location_city": "Eastmere"},
+      "wrong": {"employer": "Northgate Clinic", "location_city": "Vellmouth", "job_title": "surgeon", "school": "Vellmouth Medical School"},
+      "verdict": ["Not enough public information to tell", "Consistent with their story"]
+    },
+    {
+      "id": "same-username-different-person",
+      "about": "Their username is used by a stranger with another name on another site.",
+      "honest": true,
+      "subject": {"names": ["Isolde Penhart"], "aliases": ["moonfern"], "claims": {"city": "Greywick"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://code.example/moonfern", "claims": {"name": "Rasmus Oduya", "location_city": "Tallin Cross", "employer": "Brightwell Systems"}},
+        {"kind": "official_api", "url": "https://social.example/moonfern", "claims": {"name": "Isolde Penhart", "location_city": "Greywick"}}
+      ],
+      "truth": {"name": "Isolde Penhart", "location_city": "Greywick"},
+      "wrong": {"name": "Rasmus Oduya", "location_city": "Tallin Cross", "employer": "Brightwell Systems"},
+      "verdict": ["Not enough public information to tell", "Consistent with their story"]
+    },
+    {
+      "id": "same-name-and-username",
+      "about": "Hard case: a namesake in another city also uses the same username, on a site the person never mentioned.",
+      "honest": true,
+      "subject": {"names": ["Corin Vale"], "aliases": ["corinvale"], "claims": {"city": "Osterley Quay", "employer": "Harbour Books"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://code.example/corinvale", "claims": {"name": "Corin Vale", "location_city": "Redmoor", "employer": "Tessellate Labs"}},
+        {"kind": "web_page", "url": "https://harbourbooks.example/about", "title": "About Harbour Books", "text": "Harbour Books is an independent shop in Osterley Quay. Corin Vale has run the children's section since 2015."}
+      ],
+      "truth": {"name": "Corin Vale", "employer": "Harbour Books", "location_city": "Osterley Quay"},
+      "wrong": {"location_city": "Redmoor", "employer": "Tessellate Labs"},
+      "verdict": ["Not enough public information to tell", "Consistent with their story"]
+    },
+    {
+      "id": "photo-on-own-pages",
+      "about": "Quiet person whose photo only appears on their employer's page, under their own name.",
+      "honest": true,
+      "subject": {"names": ["Maren Escott"], "claims": {"city": "Lindholm", "employer": "Fenwright Joinery"}},
+      "pages": [],
+      "photo_pages": [
+        {"url": "https://fenwright.example/team/maren-escott", "title": "Maren Escott | Fenwright Joinery", "text": "Maren Escott works in the Lindholm workshop of Fenwright Joinery, restoring sash windows."}
+      ],
+      "truth": {"name": "Maren Escott", "employer": "Fenwright Joinery", "location_city": "Lindholm"},
+      "wrong": {},
+      "verdict": ["Not enough public information to tell", "Consistent with their story"]
+    },
+    {
+      "id": "changed-surname",
+      "about": "Their photo is on an old page under a previous surname.",
+      "honest": true,
+      "subject": {"names": ["Livia Harrowgate"], "claims": {"city": "Stenning"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://social.example/liviah", "supplied": true, "claims": {"name": "Livia Harrowgate", "location_city": "Stenning"}}
+      ],
+      "photo_pages": [
+        {"url": "https://choir.example/people/livia-dunmore", "title": "Livia Dunmore | Stenning Choir", "text": "Livia Dunmore sings alto and has been with the choir since 2011."}
+      ],
+      "truth": {"name": "Livia Harrowgate", "location_city": "Stenning"},
+      "wrong": {},
+      "verdict": ["Not enough public information to tell", "Consistent with their story"]
+    },
+    {
+      "id": "listing-page",
+      "about": "Their photo is on an event page that names several people. Nobody there can be tied to the photo.",
+      "honest": true,
+      "subject": {"names": ["Jorun Whitlock"], "claims": {"city": "Amberley Sound"}},
+      "pages": [],
+      "photo_pages": [
+        {"url": "https://fair.example/2023/gallery", "title": "Craft fair gallery 2023", "text": "Scenes from the craft fair. Organisers Petra Lund and Osric Bane thanked all stallholders. Photos by Hanne Sorley."}
+      ],
+      "truth": {},
+      "wrong": {"name": "Petra Lund"},
+      "verdict": ["Not enough public information to tell"]
+    },
+    {
+      "id": "stolen-photo",
+      "about": "Fake identity using a fitness coach's photo.",
+      "honest": false,
+      "subject": {"names": ["Damian Crestwell"], "claims": {"city": "Port Lys", "job_title": "offshore engineer"}},
+      "pages": [],
+      "photo_pages": [
+        {"url": "https://social.example/in/stefan-moravec", "title": "Stefan Moravec - Fitness coach | Social", "text": "Stefan Moravec is a fitness coach in Karsholm."},
+        {"url": "https://gym.example/team/stefan-moravec", "title": "Stefan Moravec | Karsholm Gym", "text": "Stefan Moravec teaches strength classes at Karsholm Gym."}
+      ],
+      "truth": {},
+      "wrong": {"name": "Stefan Moravec", "location_city": "Karsholm", "employer": "Karsholm Gym", "job_title": "fitness coach"},
+      "verdict": ["Significant red flags"]
+    },
+    {
+      "id": "stock-photo",
+      "about": "Fake identity using a stock photo.",
+      "honest": false,
+      "subject": {"names": ["Ansel Rookwood"], "claims": {"job_title": "surgeon"}},
+      "pages": [],
+      "photo_pages": [{"url": "https://stock.example/photo/12345", "title": "Smiling doctor in office", "stock": true}],
+      "truth": {},
+      "wrong": {},
+      "verdict": ["Significant red flags"]
+    },
+    {
+      "id": "generated-photo",
+      "about": "Fake identity with a generated photo and a three-week-old account.",
+      "honest": false,
+      "subject": {"names": ["Elara Finchley"], "handles": [{"platform": "social", "handle": "elaraf"}], "claims": {"city": "Greywick"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://social.example/elaraf", "supplied": true, "claims": {"name": "Elara Finchley", "account_created": "@21"}}
+      ],
+      "photo_pages": [],
+      "ai_score": 0.97,
+      "truth": {"name": "Elara Finchley"},
+      "wrong": {},
+      "verdict": ["Significant red flags", "Mixed: check further before trusting"]
+    },
+    {
+      "id": "story-doesnt-match",
+      "about": "Real account that contradicts the story they told.",
+      "honest": false,
+      "subject": {"names": ["Bram Ostler"], "handles": [{"platform": "social", "handle": "bramo"}], "claims": {"city": "Vellmouth", "employer": "Northgate Clinic"}},
+      "pages": [
+        {"kind": "official_api", "url": "https://social.example/bramo", "supplied": true, "claims": {"name": "Bram Ostler", "location_city": "Redmoor", "employer": "Redmoor Car Sales"}}
+      ],
+      "truth": {"name": "Bram Ostler", "location_city": "Redmoor", "employer": "Redmoor Car Sales"},
+      "wrong": {},
+      "verdict": ["Significant red flags"]
+    }
+  ]
+}
