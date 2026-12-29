@@ -1,9 +1,10 @@
+import asyncio
 import hashlib
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,15 +13,18 @@ from . import audit
 from .config import get_settings
 from .db import get_db, init_db
 from .models import AuditEvent, Case, Photo
+from .photos.forensics import BadImage, clean_copy, open_image
+from .photos.providers import ai_detector, reverse_providers
 from .pipeline import run_case
 from .schemas import (
     ATTESTATION_TEXT, PURPOSE_LABELS, AuditOut, CaseCreate, CaseOut, CaseSummary, DatapointOut, EvidenceOut,
-    SourceOut,
+    PhotoOut, SourceOut,
 )
 from .sensitive import ALLOWED_FIELDS
 from .subject import Subject
 
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
+MAX_PHOTOS = 8  # each one costs paid searches
 
 
 def purge_expired(db: Session) -> int:
@@ -84,7 +88,8 @@ def _summary(c: Case) -> CaseSummary:
 def health():
     s = get_settings()
     return {"ok": True, "collector_mode": s.collector_mode, "llm_provider": s.llm_provider,
-            "web_search": bool(s.brave_search_api_key)}
+            "web_search": bool(s.brave_search_api_key),
+            "reverse_image_search": bool(reverse_providers()), "ai_image_check": ai_detector() is not None}
 
 
 @app.get("/api/attestation")
@@ -122,20 +127,40 @@ def list_cases(db: Session = Depends(get_db)):
 @app.post("/api/cases/{case_id}/photos", status_code=201)
 async def upload_photo(case_id: str, file: UploadFile, db: Session = Depends(get_db)):
     case = _get_case(db, case_id)
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(415, "Only image files are accepted")
     data = await file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(413, "Photo is larger than 10 MB")
+    try:
+        await asyncio.to_thread(open_image, data)
+    except BadImage as e:
+        raise HTTPException(415, str(e)) from e
     digest = hashlib.sha256(data).hexdigest()
+    if existing := next((p for p in case.photos if p.sha256 == digest), None):
+        return {"id": existing.id, "sha256": digest}
+    if len(case.photos) >= MAX_PHOTOS:
+        raise HTTPException(409, f"A check can hold up to {MAX_PHOTOS} photos")
     ext = os.path.splitext(file.filename or "")[1].lower()[:8] or ".img"
     path = os.path.join(get_settings().upload_dir, f"{case.id}-{digest[:16]}{ext}")
     with open(path, "wb") as fh:
         fh.write(data)
-    db.add(Photo(case_id=case.id, filename=file.filename or "photo", path=path, sha256=digest))
+    photo = Photo(case_id=case.id, filename=(file.filename or "photo")[:255], path=path, sha256=digest)
+    db.add(photo)
     db.commit()
     audit.record("photo_uploaded", actor=case.attested_by, case_id=case.id, detail={"sha256": digest})
-    return {"sha256": digest}
+    return {"id": photo.id, "sha256": digest}
+
+
+@app.get("/api/cases/{case_id}/photos/{photo_id}/preview")
+def photo_preview(case_id: str, photo_id: str, db: Session = Depends(get_db)):
+    photo = db.get(Photo, photo_id)
+    if not photo or photo.case_id != case_id:
+        raise HTTPException(404, "Photo not found")
+    try:
+        with open(photo.path, "rb") as fh:
+            small = clean_copy(fh.read(), max_side=480)
+    except (OSError, BadImage) as e:
+        raise HTTPException(404, "Photo not readable") from e
+    return Response(small, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @app.post("/api/cases/{case_id}/run", response_model=CaseSummary, status_code=202)
@@ -173,7 +198,7 @@ def get_case(case_id: str, db: Session = Depends(get_db)):
         **s.model_dump(),
         subject=Subject.model_validate(c.inputs), purpose=c.purpose, purpose_note=c.purpose_note,
         attested_by=c.attested_by, attested_at=c.attested_at, progress=c.progress or [], error=c.error,
-        photos=[p.sha256 for p in c.photos], verdict=c.verdict, datapoints=dps,
+        photos=[PhotoOut(id=p.id, filename=p.filename, report=p.check.report if p.check else None) for p in c.photos], verdict=c.verdict, datapoints=dps,
         sources=[SourceOut(id=x.id, collector=x.collector, kind=x.kind, url=x.url, title=x.title,
                            reliability=x.reliability, match_score=x.match_score,
                            match_rationale=x.match_rationale, excerpt=x.excerpt)

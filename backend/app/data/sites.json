@@ -13,7 +13,6 @@
   {"site": "patreon", "url": "https://www.patreon.com/{u}"},
   {"site": "npm", "url": "https://www.npmjs.com/~{u}"},
   {"site": "pypi", "url": "https://pypi.org/user/{u}/"},
-  {"site": "mastodon.social", "url": "https://mastodon.social/@{u}"},
   {"site": "telegram", "url": "https://t.me/{u}", "present_text": "tgme_page_title"},
   {"site": "letterboxd", "url": "https://letterboxd.com/{u}/"},
   {"site": "steam", "url": "https://steamcommunity.com/id/{u}", "absent_text": "The specified profile could not be found"},

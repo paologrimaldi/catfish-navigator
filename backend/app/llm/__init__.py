@@ -1,4 +1,6 @@
+from ..collectors.base import CollectedDoc
 from ..config import get_settings
+from ..subject import Subject
 from .base import Analysis, LLMProvider
 from .heuristic import HeuristicProvider
 
@@ -19,4 +21,13 @@ def get_provider() -> LLMProvider:
     return HeuristicProvider()
 
 
-__all__ = ["Analysis", "LLMProvider", "get_provider"]
+async def analyze(llm: LLMProvider, subject: Subject, doc: CollectedDoc) -> Analysis:
+    """Analyse a page, falling back to rules (and counting the failure) when the LLM service doesn't answer."""
+    result = await llm.analyze_page(subject, doc)
+    if result is None:
+        llm.failures += 1
+        result = await HeuristicProvider().analyze_page(subject, doc)
+    return result
+
+
+__all__ = ["Analysis", "LLMProvider", "analyze", "get_provider"]

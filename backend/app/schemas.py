@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from .photos.report import PhotoReport
 from .subject import Subject
 
 Purpose = Literal["dating", "marketplace", "business", "community", "other"]
@@ -18,7 +19,7 @@ PURPOSE_LABELS = {
     "marketplace": "A buyer, seller or landlord I'm dealing with",
     "business": "A business contact, recruiter or client",
     "community": "Someone I met in an online community or game",
-    "other": "Other (explain below)",
+    "other": "Something else",
 }
 
 
@@ -27,9 +28,8 @@ class CaseCreate(BaseModel):
                                description="How you refer to this person, e.g. 'Alex from Hinge'")
     subject: Subject
     purpose: Purpose
-    purpose_note: str = Field(min_length=10, max_length=2000,
-                              description="How you know this person and why you're checking")
-    attested_by: str = Field(min_length=1, max_length=200)
+    purpose_note: str = Field(default="", max_length=2000, description="Optional extra context")
+    attested_by: str = Field(default="owner", min_length=1, max_length=200)
     attest: bool
 
     @field_validator("attest")
@@ -90,6 +90,12 @@ class CaseSummary(BaseModel):
     label: str | None = None
 
 
+class PhotoOut(BaseModel):
+    id: str
+    filename: str
+    report: PhotoReport | None
+
+
 class CaseOut(CaseSummary):
     subject: Subject
     purpose: str
@@ -98,7 +104,7 @@ class CaseOut(CaseSummary):
     attested_at: datetime
     progress: list[str]
     error: str | None
-    photos: list[str]
+    photos: list[PhotoOut]
     verdict: dict | None
     datapoints: list[DatapointOut]
     sources: list[SourceOut]
