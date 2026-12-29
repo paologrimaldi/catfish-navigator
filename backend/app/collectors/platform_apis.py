@@ -4,10 +4,13 @@ Only endpoints that need no login and whose terms allow programmatic access.
 """
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 
 from ..fetcher import PoliteFetcher
 from ..subject import Subject
+from .page_reader import html_to_text
 from .base import Collector, CollectedDoc, RawClaim
 
 Lookup = Callable[[str, PoliteFetcher], Awaitable[CollectedDoc | None]]
@@ -131,6 +134,70 @@ async def keybase(username: str, f: PoliteFetcher) -> CollectedDoc | None:
     return CollectedDoc(collector="keybase", kind="official_api", url=url, title=f"Keybase: {username}", claims=claims)
 
 
+def _day(seconds: float | None) -> str | None:
+    return datetime.fromtimestamp(seconds, tz=timezone.utc).date().isoformat() if seconds else None
+
+
+async def mastodon(username: str, f: PoliteFetcher) -> CollectedDoc | None:
+    """Accepts "user" (tried on mastodon.social) or "user@server"."""
+    user, _, server = username.partition("@")
+    server = (server or "mastodon.social").lower()
+    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", server) or server.replace(".", "").isdigit():
+        return None
+    r = await f.get(f"https://{server}/api/v1/accounts/lookup", params={"acct": user}, purpose="mastodon profile")
+    if not r.ok:
+        return None
+    d = r.json()
+    if d.get("noindex"):  # the owner asked not to be indexed
+        return None
+    claims = _claims([
+        ("name", d.get("display_name")), ("alias", f"{d.get('username')}@{server}"),
+        ("bio", html_to_text(d.get("note") or "")[1].strip()), ("account_created", (d.get("created_at") or "")[:10]),
+        ("social_profile", d.get("url")),
+    ])
+    for field in d.get("fields") or []:
+        link = re.search(r'href="(https?://[^"]+)"', field.get("value") or "")
+        if link:
+            ok = bool(field.get("verified_at"))
+            claims.append(RawClaim("website", link.group(1), 0.95 if ok else 0.8,
+                                   "link verified by Mastodon" if ok else None))
+    return CollectedDoc(collector="mastodon", kind="official_api", url=d.get("url") or f"https://{server}/@{user}",
+                        title=f"Mastodon: {user}@{server}", claims=claims)
+
+
+async def lichess(username: str, f: PoliteFetcher) -> CollectedDoc | None:
+    r = await f.get(f"https://lichess.org/api/user/{username}", purpose="lichess profile")
+    if not r.ok:
+        return None
+    d = r.json()
+    if d.get("disabled"):
+        return None
+    prof = d.get("profile") or {}
+    url = f"https://lichess.org/@/{d.get('username', username)}"
+    return CollectedDoc(
+        collector="lichess", kind="official_api", url=url, title=f"Lichess: {username}",
+        claims=_claims([
+            ("name", prof.get("realName")), ("alias", d.get("username")), ("location_city", prof.get("location")),
+            ("bio", prof.get("bio")), ("account_created", _day((d.get("createdAt") or 0) / 1000)),
+            ("social_profile", url),
+        ]),
+    )
+
+
+async def chess_com(username: str, f: PoliteFetcher) -> CollectedDoc | None:
+    r = await f.get(f"https://api.chess.com/pub/player/{username.lower()}", purpose="chess.com profile")
+    if not r.ok:
+        return None
+    d = r.json()
+    return CollectedDoc(
+        collector="chess.com", kind="official_api", url=d.get("url") or "", title=f"Chess.com: {username}",
+        claims=_claims([
+            ("name", d.get("name")), ("alias", d.get("username")), ("location_city", d.get("location")),
+            ("account_created", _day(d.get("joined"))), ("social_profile", d.get("url")),
+        ]),
+    )
+
+
 LOOKUPS: dict[str, Lookup] = {
     "github": github,
     "gitlab": gitlab,
@@ -138,6 +205,9 @@ LOOKUPS: dict[str, Lookup] = {
     "hackernews": hackernews,
     "devto": devto,
     "keybase": keybase,
+    "mastodon": mastodon,
+    "lichess": lichess,
+    "chess.com": chess_com,
 }
 
 
@@ -149,6 +219,8 @@ class PlatformApiCollector(Collector):
         jobs: list[tuple[str, str, Awaitable[CollectedDoc | None]]] = []
         for username in subject.candidate_usernames():
             for platform, fn in LOOKUPS.items():
+                if "@" in username and platform != "mastodon":
+                    continue  # user@server only means something on Mastodon
                 jobs.append((platform, username, fn(username, fetcher)))
         results = await asyncio.gather(*(j[2] for j in jobs), return_exceptions=True)
         docs: list[CollectedDoc] = []

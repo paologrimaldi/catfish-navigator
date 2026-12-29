@@ -4,6 +4,7 @@ from pathlib import Path
 
 from . import audit
 from .collectors.base import Collector, CollectedDoc
+from .collectors.directories import NameDirectoryCollector
 from .collectors.mock import MockCollector
 from .collectors.page_reader import SuppliedProfilesCollector
 from .collectors.platform_apis import PlatformApiCollector
@@ -28,7 +29,8 @@ UNSTRUCTURED = {"web_page", "user_supplied_profile", "search_result"}
 def default_collectors() -> list[Collector]:
     if get_settings().collector_mode == "mock":
         return [MockCollector()]
-    return [SuppliedProfilesCollector(), PlatformApiCollector(), ProfilePresenceCollector(), WebSearchCollector()]
+    return [SuppliedProfilesCollector(), PlatformApiCollector(), ProfilePresenceCollector(),
+            NameDirectoryCollector(), WebSearchCollector()]
 
 
 def _progress(case_id: str, step: str) -> None:

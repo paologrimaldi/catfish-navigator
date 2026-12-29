@@ -36,8 +36,8 @@ def values_match(field: str, a: str, b: str) -> bool:
 
 def structured_match(subject: Subject, doc: CollectedDoc) -> tuple[float, str]:
     """How likely a structured profile is the subject, from the claims it carries."""
-    score = 0.3
-    reasons = ["same username"]
+    score = 0.0 if doc.found_by_name else 0.3
+    reasons = [] if doc.found_by_name else ["same username"]
     names = [c.value for c in doc.claims if c.field == "name"]
     if names and subject.names:
         best = max(name_similarity(n, s) for n in names for s in subject.names)
@@ -48,13 +48,14 @@ def structured_match(subject: Subject, doc: CollectedDoc) -> tuple[float, str]:
             score -= 0.2
             reasons.append("different name")
     c = subject.claims
-    for field, claimed in (("location_city", c.city), ("employer", c.employer)):
+    for field, claimed in (("location_city", c.city), ("employer", c.employer), ("school", c.school)):
         stated = [x.value for x in doc.claims if x.field == field]
         if not claimed or not stated:
             continue
         label = field.replace("_", " ")
         if any(values_match(field, v, claimed) for v in stated):
-            score += 0.15
+            # When only the name led here, agreement on another fact is what separates them from a namesake.
+            score += 0.3 if doc.found_by_name else 0.15
             reasons.append(f"{label} matches what they told you")
         else:
             # Nobody said this profile is theirs, so a mismatch points to a namesake before it points to a lie.

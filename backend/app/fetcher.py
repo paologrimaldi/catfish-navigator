@@ -33,6 +33,11 @@ OFFICIAL_API_HOSTS = {
     "hacker-news.firebaseio.com",
     "keybase.io",
     "dev.to",
+    "mastodon.social",
+    "lichess.org",
+    "api.chess.com",
+    "api.stackexchange.com",
+    "pub.orcid.org",
     "api.search.brave.com",
     *UPLOAD_API_HOSTS,
 }

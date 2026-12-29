@@ -119,10 +119,11 @@ skipped; platform lookups and profile checks still run.
 
 | Collector | What it does |
 | --- | --- |
-| `platform_apis` | Public profile APIs: GitHub, GitLab, Bluesky, Hacker News, DEV, Keybase (including Keybase's verified account proofs) |
+| `platform_apis` | Public profile APIs: GitHub, GitLab, Bluesky, Hacker News, DEV, Keybase (with its verified account proofs), Mastodon (any server, as `user@server`), Lichess, Chess.com |
 | `profile_presence` | Checks whether a username has a public profile page on ~20 sites (`backend/app/data/sites.json`), robots.txt permitting |
 | `supplied_profiles` | Reads the public profile links you gave |
-| `web_search` | Brave Search on names/aliases, then reads the result pages |
+| `name_directories` | Looks up the full name in ORCID (researchers) and Stack Overflow. A name alone scores low until the city, employer or school agrees |
+| `web_search` | Brave web and news search on names and aliases combined with what they told you, plus professional and social sites. Reads up to 25 result pages; where a site doesn't allow that (LinkedIn, for example), only the search snippet is used |
 
 Add a source by writing a `Collector` in `backend/app/collectors/` and registering it in
 `pipeline.default_collectors()`.

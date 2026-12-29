@@ -34,6 +34,8 @@ class CollectedDoc:
     # supplied this exact handle for this platform).
     match_hint: float | None = None
     match_rationale: str | None = None
+    # Found by searching for the name, so nothing but the name links it to the subject yet.
+    found_by_name: bool = False
 
     @property
     def reliability(self) -> float:

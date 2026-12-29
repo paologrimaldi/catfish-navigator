@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     max_photo_pages: int = 10  # pages read per photo
 
     github_token: str | None = None  # optional: raises GitHub API rate limits
-    max_search_results: int = 8
-    max_pages_to_read: int = 10
+    max_search_results: int = 10
+    max_pages_to_read: int = 25
 
     user_agent: str = "CatfishNavigatorBot/0.1 (+identity verification; respects robots.txt)"
     per_host_delay_seconds: float = 1.0
