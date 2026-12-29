@@ -1,0 +1,131 @@
+export type Handle = { platform: string | null; handle: string };
+export type Claims = {
+  city?: string | null;
+  employer?: string | null;
+  job_title?: string | null;
+  school?: string | null;
+  age?: number | null;
+  other?: string | null;
+};
+export type Subject = {
+  names: string[];
+  aliases: string[];
+  handles: Handle[];
+  profile_urls: string[];
+  claims: Claims;
+};
+
+export type CaseSummary = {
+  id: string;
+  subject_label: string;
+  status: "created" | "running" | "done" | "failed";
+  created_at: string;
+  expires_at: string;
+  score: number | null;
+  label: string | null;
+};
+
+export type Evidence = {
+  source_id: string;
+  url: string;
+  kind: string;
+  collector: string;
+  match_score: number;
+  snippet: string | null;
+  weight: number;
+};
+
+export type Datapoint = {
+  id: string;
+  field: string;
+  label: string;
+  value: string;
+  confidence: number;
+  rationale: string;
+  claim_check: "corroborates" | "contradicts" | null;
+  evidence: Evidence[];
+};
+
+export type Source = {
+  id: string;
+  collector: string;
+  kind: string;
+  url: string;
+  title: string | null;
+  reliability: number;
+  match_score: number;
+  match_rationale: string | null;
+  excerpt: string | null;
+};
+
+export type ClaimRow = { field: string; label: string; claimed: string; found?: string; confidence?: number };
+export type RedFlag = { severity: "high" | "medium" | "low"; title: string; detail: string; sources?: string[] };
+
+export type Verdict = {
+  score: number;
+  label: string;
+  matched_sources: number;
+  total_sources: number;
+  corroborated: ClaimRow[];
+  contradicted: ClaimRow[];
+  unverified: ClaimRow[];
+  red_flags: RedFlag[];
+  not_checked_yet: string[];
+};
+
+export type CaseDetail = CaseSummary & {
+  subject: Subject;
+  purpose: string;
+  purpose_note: string;
+  attested_by: string;
+  attested_at: string;
+  progress: string[];
+  error: string | null;
+  photos: string[];
+  verdict: Verdict | null;
+  datapoints: Datapoint[];
+  sources: Source[];
+};
+
+export type AuditEvent = { ts: string; actor: string; action: string; allowed: boolean; detail: Record<string, unknown> };
+export type AttestationInfo = { text: string; purposes: Record<string, string>; retention_days: number };
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, { cache: "no-store", ...init });
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (body?.detail) {
+        msg = Array.isArray(body.detail)
+          ? body.detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, "")).join("; ")
+          : String(body.detail);
+      }
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  attestation: () => call<AttestationInfo>("/attestation"),
+  listCases: () => call<CaseSummary[]>("/cases"),
+  getCase: (id: string) => call<CaseDetail>(`/cases/${id}`),
+  audit: (id: string) => call<AuditEvent[]>(`/cases/${id}/audit`),
+  createCase: (body: unknown) => call<CaseSummary>("/cases", json(body)),
+  run: (id: string) => call<CaseSummary>(`/cases/${id}/run`, { method: "POST" }),
+  deleteCase: (id: string) => call<void>(`/cases/${id}`, { method: "DELETE" }),
+  uploadPhoto: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return call<{ sha256: string }>(`/cases/${id}/photos`, { method: "POST", body: fd });
+  },
+};

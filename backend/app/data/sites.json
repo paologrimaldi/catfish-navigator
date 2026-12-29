@@ -1,0 +1,22 @@
+[
+  {"site": "reddit", "url": "https://www.reddit.com/user/{u}/", "absent_text": "Sorry, nobody on Reddit goes by that name"},
+  {"site": "medium", "url": "https://medium.com/@{u}"},
+  {"site": "youtube", "url": "https://www.youtube.com/@{u}"},
+  {"site": "twitch", "url": "https://www.twitch.tv/{u}"},
+  {"site": "soundcloud", "url": "https://soundcloud.com/{u}"},
+  {"site": "vimeo", "url": "https://vimeo.com/{u}"},
+  {"site": "flickr", "url": "https://www.flickr.com/people/{u}/"},
+  {"site": "behance", "url": "https://www.behance.net/{u}"},
+  {"site": "dribbble", "url": "https://dribbble.com/{u}"},
+  {"site": "linktree", "url": "https://linktr.ee/{u}"},
+  {"site": "about.me", "url": "https://about.me/{u}"},
+  {"site": "patreon", "url": "https://www.patreon.com/{u}"},
+  {"site": "npm", "url": "https://www.npmjs.com/~{u}"},
+  {"site": "pypi", "url": "https://pypi.org/user/{u}/"},
+  {"site": "mastodon.social", "url": "https://mastodon.social/@{u}"},
+  {"site": "telegram", "url": "https://t.me/{u}", "present_text": "tgme_page_title"},
+  {"site": "letterboxd", "url": "https://letterboxd.com/{u}/"},
+  {"site": "steam", "url": "https://steamcommunity.com/id/{u}", "absent_text": "The specified profile could not be found"},
+  {"site": "producthunt", "url": "https://www.producthunt.com/@{u}"},
+  {"site": "substack", "url": "https://{u}.substack.com/"}
+]
