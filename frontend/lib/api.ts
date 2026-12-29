@@ -61,7 +61,15 @@ export type Source = {
 export type ClaimRow = { field: string; label: string; claimed: string; found?: string; confidence?: number };
 export type RedFlag = { severity: "high" | "medium" | "low"; title: string; detail: string; sources?: string[] };
 
+export type Summary = {
+  written_by: string; // "rules" or the AI provider's name
+  paragraphs: { text: string; refs: number[] }[];
+  caveat: string;
+  references: { n: number; url: string; title: string | null }[];
+};
+
 export type Verdict = {
+  summary?: Summary; // missing on checks run before summaries existed
   score: number;
   label: string;
   matched_sources: number;
@@ -113,6 +121,10 @@ export type AttestationInfo = { text: string; purposes: Record<string, string>; 
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, { cache: "no-store", ...init });
+  if (res.status === 401 && path !== "/auth/login") {
+    window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    return new Promise(() => {}); // the page is on its way out
+  }
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`;
     try {
@@ -136,7 +148,14 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+export type User = { email: string };
+
 export const api = {
+  me: () => call<User>("/auth/me"),
+  signUp: (email: string, password: string) => call<User>("/auth/signup", json({ email, password })),
+  logIn: (email: string, password: string) => call<User>("/auth/login", json({ email, password })),
+  logOut: () => call<void>("/auth/logout", { method: "POST" }),
+  exportUrl: (id: string, format: "pdf" | "json") => `/api/cases/${id}/export.${format}`,
   attestation: () => call<AttestationInfo>("/attestation"),
   listCases: () => call<CaseSummary[]>("/cases"),
   getCase: (id: string) => call<CaseDetail>(`/cases/${id}`),

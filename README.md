@@ -19,7 +19,36 @@ it with their story and flags what doesn't add up.
   finances are filtered out, and excerpts are scrubbed.
 - **One purpose field** at intake, and an audit log kept in the background
   (`GET /api/cases/{id}/audit`), which outlives deleted checks.
-- **Retention.** Checks auto-delete after 30 days (configurable) and can be deleted any time.
+- **Retention.** Checks auto-delete after 30 days (configurable, swept hourly) and can be deleted any time.
+
+The same limits apply to the written summary and to exports.
+
+## Written verdict
+
+Each finished check opens with a short summary: what doesn't fit, what does, and what couldn't be checked, with links
+to the sources. It always ends with how sure the result is and why it isn't proof.
+
+With an LLM key, the LLM words the summary from the scored findings only. Its draft is thrown away, and a version put
+together by fixed rules is used, if it cites a source that isn't there, adds a number, leaves out the sources of a
+serious finding, accuses anyone, or touches an excluded topic. Those checks catch common problems, not every possible
+misreading, so the findings are always listed below it. Without a key, the rules' version is what you get.
+
+## Exports
+
+**PDF** to read or share, **JSON** for other tools. Both number every source and carry the caveat. PDFs draw Latin,
+Greek, Cyrillic and Arabic text out of the box; Chinese, Japanese and Korean need the `fonts-wqy-zenhei` system
+package, which the Docker image includes.
+
+## Accounts
+
+Sign up with an email and a password. Each account sees only its own checks. Emails aren't verified, because the app
+sends no mail.
+
+- **Upgrading:** the first account created takes over the checks made before accounts existed, so sign up straight
+  after upgrading.
+- **Forgotten password:** `python -m app.reset_password you@example.com` in `backend`. It also signs out every device.
+- **On a public server:** set `COOKIE_SECURE=true` (needs https), and `ALLOW_SIGNUPS=false` once your people are in,
+  since every check can use your paid keys.
 
 ## Photo checks
 
@@ -71,6 +100,7 @@ stock photo, generated photo, false story). Each goes through the real pipeline,
 cd backend
 python -m evals.run          # rules only, free
 python -m evals.run --llm    # with the LLM set in .env
+python -m evals.run --summaries   # also print each written summary
 ```
 
 With rules only: 12 of 12 verdicts right, 0 of 8 honest people accused, 4 of 4 fakes caught, 14 of 18
@@ -106,7 +136,7 @@ Set `COLLECTOR_MODE=live` and add keys to `.env`:
 
 | Key | What it enables |
 | --- | --- |
-| `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | Reading web pages: extracting facts and judging same-person likelihood |
+| `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | Reading web pages: extracting facts and judging same-person likelihood, and wording the summary |
 | `BRAVE_SEARCH_API_KEY` | Web search on names and aliases |
 | `TINEYE_API_KEY` and/or `SERPAPI_API_KEY` | Reverse image search on supplied photos |
 | `SIGHTENGINE_API_USER`, `SIGHTENGINE_API_SECRET` | AI-generated photo check |
@@ -132,16 +162,18 @@ Add a source by writing a `Collector` in `backend/app/collectors/` and registeri
 
 | Method | Path | |
 | --- | --- | --- |
+| `POST` | `/api/auth/signup`, `/login`, `/logout` | Account and session cookie. Everything under `/api/cases` needs it |
+| `GET` | `/api/auth/me` | Who is signed in |
 | `GET` | `/api/attestation` | Attestation text and purposes |
-| `POST` | `/api/cases` | Create a check (needs `attest: true`; `purpose_note` and `attested_by` are optional) |
+| `POST` | `/api/cases` | Create a check (needs `attest: true`; `purpose_note` is optional) |
 | `POST` | `/api/cases/{id}/photos` | Upload a photo |
 | `GET` | `/api/cases/{id}/photos/{photo_id}/preview` | Small copy of a photo |
 | `POST` | `/api/cases/{id}/run` | Start or re-run |
 | `GET` | `/api/cases/{id}` | Profile, sources, verdict |
+| `GET` | `/api/cases/{id}/export.pdf`, `/export.json` | Download the report |
 | `GET` | `/api/cases/{id}/audit` | Audit trail |
 | `DELETE` | `/api/cases/{id}` | Delete the check and its data |
 
-## Roadmap
+## Not built yet
 
-- **Milestone 3, verdict and polish:** more official platform APIs, LLM-written verdict summary,
-  PDF/JSON export, user accounts and auth.
+- Reddit and YouTube profile lookups through their official APIs (both need keys).

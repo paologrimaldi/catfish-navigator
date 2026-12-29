@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import AccountNav from "./account-nav";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,9 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Link href="/" className="brand">
             <span className="brand-mark" aria-hidden>◎</span> Catfish Navigator
           </Link>
-          <nav>
-            <Link href="/new" className="btn btn-primary btn-sm">New check</Link>
-          </nav>
+          <AccountNav />
         </header>
         <main className="container">{children}</main>
         <footer className="footer">

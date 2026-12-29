@@ -38,7 +38,7 @@ h4 { margin: 1.2rem 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; lett
 .hint { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
 .error { color: var(--bad); background: var(--bad-bg); padding: 0.7rem 1rem; border-radius: 8px; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 999px; padding: 0.65rem 1.2rem; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+.btn { display: inline-flex; white-space: nowrap; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 999px; padding: 0.65rem 1.2rem; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-sm { padding: 0.4rem 0.9rem; font-size: 0.875rem; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); }
@@ -143,4 +143,19 @@ h4 { margin: 1.2rem 0 0.4rem; font-size: 0.8rem; text-transform: uppercase; lett
   .photo { flex-direction: column; }
   .photo dl { grid-template-columns: 1fr; gap: 0.1rem; }
   .photo dd { margin-bottom: 0.4rem; }
+}
+
+/* accounts */
+.account { display: flex; align-items: center; gap: 0.6rem; }
+.login { max-width: 380px; margin: 2rem auto; }
+.link { font: inherit; background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+
+/* written verdict */
+.summary p { margin: 0.6rem 0; line-height: 1.55; max-width: 68ch; }
+.summary .caveat { background: #f1f0ec; border-radius: 8px; padding: 0.7rem 0.9rem; font-size: 0.9rem; }
+.ref { font-size: 0.7rem; vertical-align: super; margin-left: 0.2rem; padding: 0 0.3rem; border-radius: 4px; background: #e9f1f0; text-decoration: none; }
+
+@media (max-width: 640px) {
+  .account-email { display: none; }
+  .case-head { flex-direction: column; }
 }

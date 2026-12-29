@@ -49,7 +49,7 @@ _STREET = re.compile(
 )
 _POSTCODE_US = re.compile(r"\b\d{5}(?:-\d{4})\b")
 _SENSITIVE_WORDS = re.compile(
-    r"\b(?:wife|husband|spouse|son|daughter|mother|father|mom|dad|sister|brother|children|kids|"
+    r"\b(?:wife|husband|spouse|son|daughters?|mother|father|mom|dad|sisters?|brother|children|kids|"
     r"diagnos\w*|illness|disease|cancer|pregnan\w*|disabilit\w*|therapy|medication|hospital\w*|"
     r"salary|income|net worth|bank|debt|mortgage|bankrupt\w*|credit score|"
     r"home address|lives at|resides at)\b",
@@ -64,6 +64,16 @@ def scrub_text(text: str) -> str:
     text = _POSTCODE_US.sub("[removed]", text)
     text = _PHONE_CANDIDATE.sub(lambda m: "[phone removed]" if _is_phone(m.group()) else m.group(), text)
     return text
+
+
+def sensitive_words(text: str) -> list[str]:
+    return _SENSITIVE_WORDS.findall(text)
+
+
+def clean_text(text: str) -> str:
+    """Scrub free text and drop the sentences that mention family, health or finances."""
+    sentences = re.split(r"(?<=[.!?])\s+", scrub_text(text))
+    return " ".join(s for s in sentences if not _SENSITIVE_WORDS.search(s)).strip()
 
 
 def is_allowed(field: str, value: str) -> bool:
@@ -91,9 +101,5 @@ def clean_value(field: str, value: str) -> str | None:
     if not is_allowed(field, value):
         return None
     if field == "bio":
-        value = scrub_text(value)
-        # Drop sentences that mention family, health or finances.
-        sentences = re.split(r"(?<=[.!?])\s+", value)
-        value = " ".join(s for s in sentences if not _SENSITIVE_WORDS.search(s)).strip()
-        return value or None
+        return clean_text(value) or None
     return value

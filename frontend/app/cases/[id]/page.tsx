@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { api, type CaseDetail, type Datapoint, type Photo, type PhotoMatch } from "@/lib/api";
+import { api, type CaseDetail, type Datapoint, type Photo, type PhotoMatch, type Summary } from "@/lib/api";
 import { confTone, hostOf, kindLabel, pct, prettyValue, scoreTone } from "@/lib/format";
 
 type Tab = "profile" | "photos" | "sources";
@@ -54,6 +54,12 @@ export default function CasePage() {
           </p>
         </div>
         <div className="actions">
+          {c.status === "done" && v && (
+            <>
+              <a className="btn btn-ghost btn-sm" href={api.exportUrl(id, "pdf")} download>PDF</a>
+              <a className="btn btn-ghost btn-sm" href={api.exportUrl(id, "json")} download>JSON</a>
+            </>
+          )}
           <button className="btn btn-ghost btn-sm" onClick={rerun} disabled={c.status === "running"}>Run again</button>
           <button className="btn btn-danger btn-sm" onClick={remove}>Delete</button>
         </div>
@@ -81,6 +87,7 @@ export default function CasePage() {
             <p className="muted small">
               {v.matched_sources} of {v.total_sources} sources look like the same person.
             </p>
+            {v.summary && <SummaryText s={v.summary} />}
             <div className="claim-grid">
               {v.corroborated.map((r) => (
                 <div key={r.field} className="claim claim-good">✓ {r.label}: “{r.claimed}” checks out</div>
@@ -161,6 +168,25 @@ export default function CasePage() {
         </section>
       )}
     </>
+  );
+}
+
+function SummaryText({ s }: { s: Summary }) {
+  const refs = Object.fromEntries(s.references.map((r) => [r.n, r]));
+  return (
+    <div className="summary">
+      {s.paragraphs.map((p, i) => (
+        <p key={i}>
+          {p.text}
+          {p.refs.map((n) => refs[n] && (
+            <a key={n} className="ref" href={refs[n].url} target="_blank" rel="noreferrer noopener"
+              title={refs[n].title ?? refs[n].url} aria-label={`Source ${n}: ${hostOf(refs[n].url)}`}>{n}</a>
+          ))}
+        </p>
+      ))}
+      <p className="caveat"><strong>How sure is this?</strong> {s.caveat}</p>
+      {s.written_by !== "rules" && <p className="hint">Worded by AI from the findings below.</p>}
+    </div>
   );
 }
 

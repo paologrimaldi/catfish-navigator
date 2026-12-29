@@ -1,18 +1,21 @@
 import asyncio
 import hashlib
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from . import audit
+from . import audit, auth, exports
+from .auth import current_user
 from .config import get_settings
-from .db import get_db, init_db
-from .models import AuditEvent, Case, Photo
+from .db import SessionLocal, get_db, init_db
+from .models import AuditEvent, Case, LoginSession, Photo, User, aware
 from .photos.forensics import BadImage, clean_copy, open_image
 from .photos.providers import ai_detector, reverse_providers
 from .pipeline import run_case
@@ -23,20 +26,20 @@ from .schemas import (
 from .sensitive import ALLOWED_FIELDS
 from .subject import Subject
 
+log = logging.getLogger(__name__)
+
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_PHOTOS = 8  # each one costs paid searches
 
 
 def purge_expired(db: Session) -> int:
     now = datetime.now(timezone.utc)
-    expired = [c for c in db.scalars(select(Case)) if _aware(c.expires_at) < now]
+    db.execute(delete(LoginSession).where(LoginSession.expires_at < now))
+    db.commit()
+    expired = [c for c in db.scalars(select(Case)) if aware(c.expires_at) < now]
     for c in expired:
         _delete_case(db, c, actor="retention")
     return len(expired)
-
-
-def _aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 def _delete_case(db: Session, case: Case, actor: str) -> None:
@@ -51,18 +54,30 @@ def _delete_case(db: Session, case: Case, actor: str) -> None:
     audit.record("case_deleted", actor=actor, case_id=cid)
 
 
+def _purge_once() -> None:
+    with SessionLocal() as db:
+        purge_expired(db)
+
+
+async def _retention_job() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(_purge_once)
+        except Exception:  # try again next hour
+            log.exception("retention job failed")
+        await asyncio.sleep(3600)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     os.makedirs(get_settings().upload_dir, exist_ok=True)
-    from .db import SessionLocal
-
-    with SessionLocal() as db:
-        purge_expired(db)
+    task = asyncio.create_task(_retention_job())
     yield
+    task.cancel()
 
 
-app = FastAPI(title="Catfish Navigator", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Catfish Navigator", version="0.3.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],
@@ -71,9 +86,12 @@ app.add_middleware(
 )
 
 
-def _get_case(db: Session, case_id: str) -> Case:
+app.include_router(auth.router)
+
+
+def _get_case(db: Session, case_id: str, user: User) -> Case:
     case = db.get(Case, case_id)
-    if not case:
+    if not case or case.user_id != user.id:
         raise HTTPException(404, "Case not found")
     return case
 
@@ -98,35 +116,36 @@ def attestation():
 
 
 @app.post("/api/cases", response_model=CaseSummary, status_code=201)
-def create_case(body: CaseCreate, db: Session = Depends(get_db)):
+def create_case(body: CaseCreate, db: Session = Depends(get_db), user: User = Depends(current_user)):
     now = datetime.now(timezone.utc)
     case = Case(
         subject_label=body.subject_label,
         inputs=body.subject.model_dump(),
         purpose=body.purpose,
         purpose_note=body.purpose_note,
-        attested_by=body.attested_by,
+        user_id=user.id,
+        attested_by=user.email,
         attested_at=now,
         attestation_text=ATTESTATION_TEXT,
         expires_at=now + timedelta(days=get_settings().retention_days),
     )
     db.add(case)
     db.commit()
-    audit.record("case_created", actor=body.attested_by, case_id=case.id,
-                 detail={"purpose": body.purpose, "purpose_note": body.purpose_note,
+    audit.record("case_created", actor=user.email, case_id=case.id,
+                 detail={"user_id": user.id, "purpose": body.purpose, "purpose_note": body.purpose_note,
                          "inputs": body.subject.model_dump(), "attestation": ATTESTATION_TEXT})
     return _summary(case)
 
 
 @app.get("/api/cases", response_model=list[CaseSummary])
-def list_cases(db: Session = Depends(get_db)):
+def list_cases(db: Session = Depends(get_db), user: User = Depends(current_user)):
     purge_expired(db)
-    return [_summary(c) for c in db.scalars(select(Case).order_by(Case.created_at.desc()))]
+    return [_summary(c) for c in db.scalars(select(Case).where(Case.user_id == user.id).order_by(Case.created_at.desc()))]
 
 
 @app.post("/api/cases/{case_id}/photos", status_code=201)
-async def upload_photo(case_id: str, file: UploadFile, db: Session = Depends(get_db)):
-    case = _get_case(db, case_id)
+async def upload_photo(case_id: str, file: UploadFile, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    case = _get_case(db, case_id, user)
     data = await file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(413, "Photo is larger than 10 MB")
@@ -146,12 +165,13 @@ async def upload_photo(case_id: str, file: UploadFile, db: Session = Depends(get
     photo = Photo(case_id=case.id, filename=(file.filename or "photo")[:255], path=path, sha256=digest)
     db.add(photo)
     db.commit()
-    audit.record("photo_uploaded", actor=case.attested_by, case_id=case.id, detail={"sha256": digest})
+    audit.record("photo_uploaded", actor=user.email, case_id=case.id, detail={"sha256": digest})
     return {"id": photo.id, "sha256": digest}
 
 
 @app.get("/api/cases/{case_id}/photos/{photo_id}/preview")
-def photo_preview(case_id: str, photo_id: str, db: Session = Depends(get_db)):
+def photo_preview(case_id: str, photo_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    _get_case(db, case_id, user)
     photo = db.get(Photo, photo_id)
     if not photo or photo.case_id != case_id:
         raise HTTPException(404, "Photo not found")
@@ -164,20 +184,23 @@ def photo_preview(case_id: str, photo_id: str, db: Session = Depends(get_db)):
 
 
 @app.post("/api/cases/{case_id}/run", response_model=CaseSummary, status_code=202)
-def start_run(case_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
-    case = _get_case(db, case_id)
+def start_run(case_id: str, background: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    case = _get_case(db, case_id, user)
     if case.status == "running":
         raise HTTPException(409, "This case is already running")
     case.status = "running"
     case.progress = ["Queued"]
     db.commit()
-    background.add_task(run_case, case.id, case.attested_by)
+    background.add_task(run_case, case.id, user.email)
     return _summary(case)
 
 
 @app.get("/api/cases/{case_id}", response_model=CaseOut)
-def get_case(case_id: str, db: Session = Depends(get_db)):
-    c = _get_case(db, case_id)
+def get_case(case_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    return _case_out(_get_case(db, case_id, user))
+
+
+def _case_out(c: Case) -> CaseOut:
     sources = {s.id: s for s in c.sources}
     dps = [
         DatapointOut(
@@ -206,13 +229,29 @@ def get_case(case_id: str, db: Session = Depends(get_db)):
     )
 
 
+@app.get("/api/cases/{case_id}/export.{fmt}")
+def export_case(case_id: str, fmt: Literal["json", "pdf"], db: Session = Depends(get_db),
+                user: User = Depends(current_user)):
+    case = _get_case(db, case_id, user)
+    if case.status != "done" or not case.verdict:
+        raise HTTPException(409, "Run the check first, then export it")
+    report = exports.build_report(_case_out(case))
+    content = exports.to_pdf(report) if fmt == "pdf" else exports.to_json(report)
+    audit.record("case_exported", actor=user.email, case_id=case.id, detail={"format": fmt})
+    return Response(content, media_type=f"application/{fmt}", headers={
+        "Content-Disposition": f'attachment; filename="{exports.filename(case.subject_label, fmt)}"',
+        "Cache-Control": "private, no-store"})
+
+
 @app.get("/api/cases/{case_id}/audit", response_model=list[AuditOut])
-def case_audit(case_id: str, db: Session = Depends(get_db)):
+def case_audit(case_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if not auth.owned_case(db, case_id, user):
+        raise HTTPException(404, "Case not found")
     rows = db.scalars(select(AuditEvent).where(AuditEvent.case_id == case_id).order_by(AuditEvent.id))
     return [AuditOut(ts=r.ts, actor=r.actor, action=r.action, allowed=r.allowed, detail=r.detail) for r in rows]
 
 
 @app.delete("/api/cases/{case_id}", status_code=204)
-def delete_case(case_id: str, db: Session = Depends(get_db)):
-    case = _get_case(db, case_id)
-    _delete_case(db, case, actor=case.attested_by)
+def delete_case(case_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    case = _get_case(db, case_id, user)
+    _delete_case(db, case, actor=user.email)
